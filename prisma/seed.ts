@@ -1,4 +1,4 @@
-import { prisma } from "../src/lib/prisma";
+import { config } from "dotenv";
 
 const services = [
   {
@@ -57,52 +57,55 @@ const providerServices = [
 ];
 
 async function main() {
-  await prisma.systemState.upsert({
-    where: { id: 1 },
-    create: { id: 1 },
-    update: {},
-  });
+  config({ path: [".env.local", ".env"] });
+  const { prisma } = await import("../src/lib/prisma");
 
-  for (const service of services) {
-    const { id, ...data } = service;
-    await prisma.service.upsert({
-      where: { id },
-      create: service,
-      update: data,
+  try {
+    await prisma.systemState.upsert({
+      where: { id: 1 },
+      create: { id: 1 },
+      update: {},
     });
-  }
 
-  for (const provider of providers) {
-    await prisma.provider.upsert({
-      where: { id: provider.id },
-      create: {
-        ...provider,
-        monthlyQuota: 10,
-        isActive: true,
-      },
-      update: {
-        name: provider.name,
-        email: provider.email,
-        monthlyQuota: 10,
-      },
-    });
-  }
+    for (const service of services) {
+      const { id, ...data } = service;
+      await prisma.service.upsert({
+        where: { id },
+        create: service,
+        update: data,
+      });
+    }
 
-  for (const providerService of providerServices) {
-    const { serviceId, providerId, ...data } = providerService;
-    await prisma.providerService.upsert({
-      where: { serviceId_providerId: { serviceId, providerId } },
-      create: providerService,
-      update: data,
-    });
+    for (const provider of providers) {
+      await prisma.provider.upsert({
+        where: { id: provider.id },
+        create: {
+          ...provider,
+          monthlyQuota: 10,
+          isActive: true,
+        },
+        update: {
+          name: provider.name,
+          email: provider.email,
+          monthlyQuota: 10,
+        },
+      });
+    }
+
+    for (const providerService of providerServices) {
+      const { serviceId, providerId, ...data } = providerService;
+      await prisma.providerService.upsert({
+        where: { serviceId_providerId: { serviceId, providerId } },
+        create: providerService,
+        update: data,
+      });
+    }
+  } finally {
+    await prisma.$disconnect();
   }
 }
 
-main()
-  .catch((error: unknown) => {
-    console.error("Failed to seed the database:", error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+main().catch((error: unknown) => {
+  console.error("Failed to seed the database:", error);
+  process.exitCode = 1;
+});
