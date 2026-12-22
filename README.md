@@ -2,7 +2,9 @@
 
 Prowider is a full-stack lead intake and distribution demo. Customers submit a service enquiry without an account; PostgreSQL-backed allocation assigns eligible providers, tracks quota and notifications, and exposes changes on a live provider dashboard. Admin-only test tools exercise failure recovery and payment webhooks.
 
-**Live application:** `https://<your-vercel-deployment>.vercel.app` (replace with the deployed URL)
+**Live Vercel demo:** [prowider-leads-black.vercel.app](https://prowider-leads-black.vercel.app/)
+
+**GitHub repository:** [Netero03/prowider-leads](https://github.com/Netero03/prowider-leads)
 
 ## Stack
 
@@ -55,6 +57,12 @@ npm run dev
 
 Open `http://localhost:3000`. The customer form is at `/request-service`, the public provider dashboard at `/dashboard`, and the admin panel at `/test-tools`.
 
+## Reviewer access
+
+- **Test tools:** [https://prowider-leads-black.vercel.app/test-tools](https://prowider-leads-black.vercel.app/test-tools)
+- Configure a dedicated reviewer/demo admin account using the deployment's `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables.
+- The actual reviewer email and password are not published in this public repository. The repository owner should provide them directly to reviewers through a private channel; do not copy credentials into this README or commit them.
+
 ## Deployment
 
 ### Vercel + Supabase
@@ -63,7 +71,7 @@ Open `http://localhost:3000`. The customer form is at `/request-service`, the pu
 2. Import the repository into Vercel and add all six variables listed above to the project environment for the deployment environments you use.
 3. Use `npx prisma generate && npm run build` as the Vercel build command so the Prisma 7 client is generated before Next.js builds.
 4. Apply the schema with `npx prisma db push` from a trusted deployment workflow or local environment with `DIRECT_URL` configured. Run `npx tsx prisma/seed.ts` once to initialize the demo data; the seed can safely be re-run.
-5. Deploy and replace the live URL placeholder above.
+5. Deploy and confirm the live demo and reviewer access URLs above.
 
 Keep both database connection strings and all admin/webhook secrets server-side. Do not prefix them with `NEXT_PUBLIC_`.
 
