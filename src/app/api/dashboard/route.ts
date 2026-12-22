@@ -1,4 +1,5 @@
 import type { Prisma } from "@/generated/prisma/client";
+import { LeadStatus } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -24,12 +25,43 @@ function parseInteger(
   return parsed;
 }
 
+function parseProviderPages(value: string | null): Map<number, number> {
+  const providerPages = new Map<number, number>();
+  if (!value) {
+    return providerPages;
+  }
+
+  for (const entry of value.split(",")) {
+    const [providerIdValue, pageValue, ...extra] = entry.split(":");
+    const providerId = Number(providerIdValue);
+    const providerPage = Number(pageValue);
+
+    if (
+      extra.length > 0 ||
+      !/^\d+$/.test(providerIdValue) ||
+      !/^\d+$/.test(pageValue) ||
+      !Number.isSafeInteger(providerId) ||
+      providerId < 1 ||
+      providerId > 8 ||
+      !Number.isSafeInteger(providerPage) ||
+      providerPage < 1
+    ) {
+      throw new Error("providerPages must contain providerId:page pairs.");
+    }
+
+    providerPages.set(providerId, providerPage);
+  }
+
+  return providerPages;
+}
+
 export async function GET(request: Request): Promise<Response> {
   const searchParams = new URL(request.url).searchParams;
   const search = searchParams.get("search")?.trim() ?? "";
   let page: number;
   let pageSize: number;
   let serviceId: number | undefined;
+  let providerPages: Map<number, number>;
 
   try {
     page = parseInteger(searchParams.get("page"), 1, "page");
@@ -45,6 +77,7 @@ export async function GET(request: Request): Promise<Response> {
         throw new Error("serviceId must be between 1 and 3.");
       }
     }
+    providerPages = parseProviderPages(searchParams.get("providerPages"));
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "Invalid query parameters." },
@@ -53,24 +86,28 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   try {
-    const [systemState, services, providers] = await Promise.all([
-      prisma.systemState.findUnique({ where: { id: 1 } }),
-      prisma.service.findMany({ orderBy: { id: "asc" } }),
-      prisma.provider.findMany({
-        orderBy: { id: "asc" },
-        include: {
-          providerServices: {
-            orderBy: [{ serviceId: "asc" }, { rotationOrder: "asc" }],
-            include: {
-              service: {
-                select: { id: true, code: true, name: true },
+    const [systemState, services, pendingLeadsCount, providers] =
+      await Promise.all([
+        prisma.systemState.findUnique({ where: { id: 1 } }),
+        prisma.service.findMany({ orderBy: { id: "asc" } }),
+        prisma.lead.count({
+          where: { status: LeadStatus.PENDING_ALLOCATION },
+        }),
+        prisma.provider.findMany({
+          orderBy: { id: "asc" },
+          include: {
+            providerServices: {
+              orderBy: [{ serviceId: "asc" }, { rotationOrder: "asc" }],
+              include: {
+                service: {
+                  select: { id: true, code: true, name: true },
+                },
               },
             },
+            _count: { select: { assignments: true } },
           },
-          _count: { select: { assignments: true } },
-        },
-      }),
-    ]);
+        }),
+      ]);
 
     if (!systemState) {
       throw new Error("SystemState id=1 is missing.");
@@ -90,6 +127,7 @@ export async function GET(request: Request): Promise<Response> {
 
     const providerDashboards = await Promise.all(
       providers.map(async (provider) => {
+        const providerPage = providerPages.get(provider.id) ?? page;
         const where: Prisma.LeadAssignmentWhereInput = {
           providerId: provider.id,
           lead: leadFilter,
@@ -98,7 +136,7 @@ export async function GET(request: Request): Promise<Response> {
           prisma.leadAssignment.findMany({
             where,
             orderBy: [{ assignedAt: "desc" }, { id: "desc" }],
-            skip: (page - 1) * pageSize,
+            skip: (providerPage - 1) * pageSize,
             take: pageSize,
             select: {
               assignedAt: true,
@@ -144,7 +182,7 @@ export async function GET(request: Request): Promise<Response> {
             isMandatory: assignment.isMandatory,
           })),
           pagination: {
-            page,
+            page: providerPage,
             pageSize,
             total,
             totalPages: Math.ceil(total / pageSize),
@@ -155,6 +193,7 @@ export async function GET(request: Request): Promise<Response> {
 
     return Response.json({
       dashboardVersion: systemState.dashboardVersion,
+      pendingLeadsCount,
       systemState,
       services,
       providers: providerDashboards,
