@@ -29,6 +29,13 @@ export async function GET(request: Request): Promise<Response> {
           subscriptionStatus: true,
           monthlyQuota: true,
           quotaUsed: true,
+          providerServices: {
+            orderBy: [{ serviceId: "asc" }, { rotationOrder: "asc" }],
+            select: {
+              isMandatory: true,
+              service: { select: { name: true } },
+            },
+          },
         },
       }),
       prisma.lead.findMany({
@@ -56,7 +63,13 @@ export async function GET(request: Request): Promise<Response> {
 
     return Response.json({
       systemState,
-      providers,
+      providers: providers.map(({ providerServices, ...provider }) => ({
+        ...provider,
+        servicesOffered: providerServices.map(({ service, isMandatory }) => ({
+          name: service.name,
+          isMandatory,
+        })),
+      })),
       pendingLeads,
       notifications,
       payments,
